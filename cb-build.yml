@@ -1,3 +1,5 @@
+# cb-csv-build-action, revision 2026-12-15
+#
 # This workflow is based on the suggested Jekyll starter template, https://github.com/actions/starter-workflows/blob/main/pages/jekyll.yml
 # It updates all Action versions and Ruby version to ensure there are not errors.
 #
