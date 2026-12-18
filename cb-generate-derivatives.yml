@@ -1,0 +1,73 @@
+######
+#
+# cb-generate-derivatives, revision 2026-12-17
+#
+# GitHub Action workflow file to run Rake generate_derivatives in a CollectionBuilder project
+# 
+# The workflow can be started manually from the repository's Actions tab.
+# The workflow installs ImageMagick and Ghostscript and runs `rake generate_derivatives`
+# matching how the task is used on a local machine.
+# It will commit the `objects/small/`, `objects/thumbs/`, and `objects/object_list.csv` files.
+#
+# Please note it does NOT automatically trigger a site rebuild/redeploy. 
+#
+# Important:
+# The "objects/" folder is gitignored by default in CB projects.
+# Edit your ".gitignore" file removing `objects/` before running this workflow.
+#
+# This workflow uses actions that are not certified by GitHub.
+# They are provided by a third-party and are governed by
+# separate terms of service, privacy policy, and support
+# documentation.
+
+name: CollectionBuilder generate object derivatives
+
+on:
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: derivatives-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v7
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true # runs 'bundle install' and caches installed gems automatically
+          cache-version: 0 # Increment this number if you need to re-download cached gems
+      - name: Install ImageMagick and Ghostscript
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick ghostscript
+
+      - name: Generate derivatives
+        run: |
+          bundle exec rake generate_derivatives | tee "$RUNNER_TEMP/generate-derivatives.log"
+          # The Rake task reports individual failures without returning a nonzero exit code.
+          if grep -Eq '^Error (creating|optimizing) ' "$RUNNER_TEMP/generate-derivatives.log"; then
+            echo "::error::Derivative generation reported errors; no changes will be committed."
+            exit 1
+          fi
+
+      - name: Commit and push generated files
+        run: |
+          git add -f -- objects/small objects/thumbs objects/object_list.csv
+          if git diff --cached --quiet; then
+            echo "No generated files changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Generate object derivatives"
+          git push origin "HEAD:$GITHUB_REF"
